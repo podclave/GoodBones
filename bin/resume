@@ -1,0 +1,16 @@
+#!/bin/sh
+# Bring an existing checkout back after a restart or a pull: dependencies, database,
+# migrations. Safe to repeat. Exits when ready and leaves PostgreSQL running.
+set -eu
+cd "$(dirname "$0")/.."
+
+if [ "${MIX_ENV-dev}" != dev ]; then
+  echo "bin/resume needs MIX_ENV=dev. Use mix test for the test database." >&2
+  exit 1
+fi
+export MIX_ENV=dev
+
+mix runtime.check
+mix local.hex --if-missing --force
+mix local.rebar --if-missing --force
+mix do deps.get + db.setup

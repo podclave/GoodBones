@@ -1,0 +1,17 @@
+#!/bin/sh
+# Prepare a new checkout, or repair one. Safe to repeat. Keeps local data.
+set -eu
+cd "$(dirname "$0")/.."
+
+for tool in elixir erl cc c++ make; do
+  command -v "$tool" >/dev/null || {
+    echo "Missing: $tool. See \"Run it\" in README.md." >&2
+    exit 1
+  }
+done
+
+bin/resume
+mix assets.build
+
+echo
+echo "Ready. Start the app with bin/dev."

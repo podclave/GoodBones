@@ -1,0 +1,14 @@
+# Allow only what the build needs. Keys and local data stay out of the context.
+*
+!mix.exs
+!mix.lock
+!assets
+!config
+!lib
+!priv
+!rel
+config/*.secret.exs
+priv/static/assets
+priv/static/cache_manifest.json
+**/*.key
+**/*.pem

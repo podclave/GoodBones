@@ -1,0 +1,8 @@
+#!/bin/sh
+# Resume, then run the development server in the foreground.
+set -eu
+cd "$(dirname "$0")/.."
+
+bin/resume
+# IEx gives access to local mail. It needs a terminal.
+if [ -t 0 ]; then exec iex -S mix phx.server; else exec mix phx.server; fi

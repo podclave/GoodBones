@@ -1,0 +1,152 @@
+#!/bin/sh
+# One private PostgreSQL cluster per checkout. No TCP listener or shared service.
+# Safe to repeat. Never deletes data.
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+
+root=$(pwd -P)
+socket_dir="$root/.local"
+data="$socket_dir/postgres"
+pid_file="$data/postmaster.pid"
+socket_lock="$socket_dir/.s.PGSQL.5432.lock"
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+# Use pg_config, then PATH, then the Debian and Ubuntu location.
+find_postgres() {
+  for bindir in "$(pg_config --bindir 2>/dev/null || :)" \
+    "$(dirname "$(command -v initdb || echo /none/initdb)")" \
+    $(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -t/ -k5 -rn); do
+    if [ -x "$bindir/initdb" ] && [ -x "$bindir/pg_ctl" ]; then return; fi
+  done
+  fail "Install the PostgreSQL server tools (initdb and pg_ctl)."
+}
+
+# 0 means ready and 1 means starting. The socket belongs to this checkout only.
+answers() {
+  code=0
+  "$bindir/pg_isready" -q -h "$socket_dir" -p 5432 || code=$?
+  [ "$code" -le 1 ]
+}
+
+# After a crash or a restored snapshot, the recorded PID can belong to any process.
+recorded_pid() { head -n 1 "$1" 2>/dev/null || :; }
+
+command_of() { ps -ww -o args= -p "${1:-0}" 2>/dev/null || :; }
+
+is_our_server() {
+  case "$(command_of "$(recorded_pid "$pid_file")")" in
+    *postgres*"-D $data"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+create_cluster() {
+  # Build in a separate directory, so that an interrupted run leaves nothing half made.
+  new=$(mktemp -d "$socket_dir/new-cluster.XXXXXX")
+  trap 'rm -rf "$new"' EXIT
+  "$bindir/initdb" -D "$new/postgres" -U good_bones --encoding=UTF8 --locale=C \
+    --auth-local=trust --auth-host=reject
+  # PostgreSQL resolves relative socket paths from its data directory.
+  cat >> "$new/postgres/postgresql.conf" <<'CONFIG'
+listen_addresses = ''
+unix_socket_directories = '..'
+unix_socket_permissions = 0700
+port = 5432
+CONFIG
+  # Another first start can finish earlier. A move never replaces its cluster.
+  mv "$new/postgres" "$socket_dir/" 2>/dev/null || [ -f "$data/PG_VERSION" ]
+  rm -rf "$new"
+  trap - EXIT
+}
+
+start() {
+  # The operating system limits the length of a socket path.
+  socket="$socket_dir/.s.PGSQL.5432"
+  [ "${#socket}" -le 103 ] || fail "Move the checkout to a shorter path: $root"
+
+  mkdir -p "$socket_dir"
+  chmod 700 "$socket_dir"
+
+  if [ ! -e "$data" ]; then create_cluster; fi
+  [ -f "$data/PG_VERSION" ] || fail "$data is not a complete cluster. Inspect it first."
+
+  major=$(cat "$data/PG_VERSION")
+  case "$("$bindir/pg_ctl" --version)" in
+    *" $major" | *" $major."* | *" $major "*) ;;
+    *) fail "This data needs PostgreSQL $major. Found $("$bindir/pg_ctl" --version). Data was not changed." ;;
+  esac
+
+  # PostgreSQL's own lock files decide which start wins and when recovery is safe.
+  # This loop only waits, for example while another command starts or stops it.
+  tries=0
+  failures=0
+  until "$bindir/pg_isready" -q -h "$socket_dir" -p 5432; do
+    tries=$((tries + 1))
+    [ "$tries" -le 60 ] || fail "PostgreSQL does not answer. See .local/postgres.log."
+
+    if ! answers && ! is_our_server; then
+      if "$bindir/pg_ctl" -D "$data" -l "$socket_dir/postgres.log" -w start; then break; fi
+      explain_reused_pid
+      failures=$((failures + 1))
+      [ "$failures" -lt 3 ] || fail "PostgreSQL did not start. See .local/postgres.log."
+    fi
+
+    sleep 1
+  done
+
+  # A server that answers on this socket must use this checkout's cluster.
+  [ "$(sed -n '2p' "$socket_lock")" = "$data" ] ||
+    fail "The PostgreSQL socket does not belong to this checkout."
+}
+
+# PostgreSQL refuses to start while the recorded PID is alive. Only a person can
+# decide that the process is unrelated.
+explain_reused_pid() {
+  for file in "$pid_file" "$socket_lock"; do
+    pid=$(recorded_pid "$file")
+    command=$(command_of "$pid")
+    if [ -n "$command" ] && ! answers && ! is_our_server; then
+      fail "PostgreSQL did not start, because a lock file names a running process:
+  $pid $command
+Nothing was changed. If that is not a PostgreSQL server for this checkout, remove
+these files and try again:
+  $pid_file
+  $socket_lock"
+    fi
+  done
+}
+
+stop() {
+  if ! answers && ! is_our_server; then
+    echo "PostgreSQL is not running for this checkout."
+    return
+  fi
+
+  # Wait only for this server. Another command can start a new one immediately,
+  # and "pg_ctl -w stop" would then wait for that one.
+  pid=$(recorded_pid "$pid_file")
+  "$bindir/pg_ctl" -D "$data" -W stop || :
+  tries=0
+  while [ "$(recorded_pid "$pid_file")" = "$pid" ] && kill -0 "$pid" 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -le 60 ] || fail "PostgreSQL did not stop. See .local/postgres.log."
+    sleep 1
+  done
+  echo "PostgreSQL stopped."
+}
+
+case "${1:-}" in
+  start | stop)
+    for path in "$socket_dir" "$data" "$socket_dir/.s.PGSQL.5432" "$socket_lock"; do
+      [ ! -L "$path" ] || fail "Refusing a symbolic link in the local database path: $path"
+    done
+    find_postgres
+    "$1"
+    ;;
+  *) fail "Usage: bin/db start|stop" ;;
+esac
