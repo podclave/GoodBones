@@ -13,6 +13,7 @@ defmodule GoodBonesWeb.PageControllerTest do
   ]
 
   test "the home page links only to pages that the user can open", %{conn: conn, user: user} do
+    start_oban_dashboard()
     assert links(conn) == ["/", "/profile"]
     ordinary = html_response(get(conn, ~p"/"), 200)
     for text <- @walkthrough, do: refute(ordinary =~ text)
@@ -25,6 +26,7 @@ defmodule GoodBonesWeb.PageControllerTest do
              "/profile",
              "/admin/users",
              "/admin/knobs",
+             "/admin/oban",
              "/admin/sweep",
              "/admin/hot-patches"
            ]
@@ -70,6 +72,7 @@ defmodule GoodBonesWeb.PageControllerTest do
              "/profile",
              "/admin/users",
              "/admin/knobs",
+             "/admin/oban",
              "/admin/hot-patches"
            ]
   end

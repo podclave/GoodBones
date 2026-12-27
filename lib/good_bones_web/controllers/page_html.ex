@@ -59,6 +59,9 @@ defmodule GoodBonesWeb.PageHTML do
             </span>
             <span :if={!@walkthrough}>Change a setting without a deploy, and see its history</span>
           </a>
+          <a href={~p"/admin/oban"}>
+            Oban <span>View background jobs and queues</span>
+          </a>
           <%!-- A plain path, because this route does not exist in production. --%>
           <a :if={@walkthrough} href="/admin/sweep">
             BinaryKV cleanup

@@ -75,6 +75,7 @@ defmodule GoodBones.MixProject do
       {:ecto_sql, "~> 3.13"},
       {:postgrex, "~> 0.21"},
       {:oban, "~> 2.24.3"},
+      {:oban_web, "~> 2.13.4"},
       {:cloak, "~> 1.1"},
       {:plug_crypto, "~> 2.1"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},

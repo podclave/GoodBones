@@ -23,4 +23,15 @@ defmodule GoodBonesWeb.ConnCase do
     user = GoodBones.AccountFixtures.user()
     %{conn: GoodBones.AccountFixtures.signed_in_conn(user), user: user, scope: user}
   end
+
+  # Manual mode omits both monitors that Oban Web needs. Start just those
+  # for the test and leave queues and plugins off.
+  def start_oban_dashboard do
+    conf = Oban.config()
+    start_supervised!({Oban.Met, conf: conf})
+
+    start_supervised!(
+      {Oban.Sonar, conf: %{conf | testing: :disabled}, name: Oban.Registry.via(Oban, Oban.Sonar)}
+    )
+  end
 end

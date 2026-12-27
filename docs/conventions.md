@@ -126,7 +126,20 @@ and CI use installed server tools. An existing cluster needs its original major 
 
 ## Background jobs
 
-Jobs use Oban's standard open-source engine. Keep these rules:
+Jobs use Oban's standard open-source engine. Admins can open **Oban** at
+`/admin/oban` to inspect jobs and queues. An impersonating admin has no access.
+Job details include arguments, metadata and errors. Keep sensitive data out of all three.
+
+The dashboard is read-only. [Oban Web](https://hexdocs.pm/oban_web/limiting_access.html)
+sets permissions at mount. Some components can write directly, without the parent
+LiveView's session check. Oban Web has no hook to [lock the admin session](accounts.md#protect-a-page)
+in each write transaction. This is why job changes and queue controls are off.
+
+[Oban Met](https://hexdocs.pm/oban_met/Oban.Met.html) starts with Oban and checks
+job counts every second. By default, the database role must be able to create or
+replace the Postgres function `oban_count_estimate`.
+
+Keep these rules:
 
 - **A job can run twice.** Each minute Lifeline checks jobs still executing after
   five minutes. It makes them available again if attempts remain, even if the old

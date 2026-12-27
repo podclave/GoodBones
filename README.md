@@ -74,6 +74,9 @@ already claimed it, the next change schedules a follow-up. A worker can
 finish its work and crash before it reports success. [Make the work idempotent](docs/conventions.md#background-jobs).
 A second notice, for example, leaves the draft alone.
 
+Admins can inspect jobs and queues in the [read-only Oban dashboard](docs/conventions.md#background-jobs)
+at `/admin/oban`.
+
 At startup, GoodBones makes sure the [BinaryKV cleanup job](lib/good_bones/sweep_expired_keys.ex)
 exists. The worker deletes one batch of expired keys, then snoozes the same
 job until the next pass. A check every minute replaces a missing job. A
