@@ -47,10 +47,7 @@ defmodule GoodBonesWeb.Router do
     post "/users/:id/impersonate", UserController, :impersonate
 
     # Oban Web creates its own live_session.
-    oban_dashboard("/oban",
-      on_mount: [{GoodBonesWeb.UserAuth, :admin}],
-      resolver: GoodBonesWeb.ObanResolver
-    )
+    oban_dashboard("/oban", on_mount: [{GoodBonesWeb.UserAuth, :admin}])
 
     live_session :admin, on_mount: [{GoodBonesWeb.UserAuth, :admin}] do
       live "/users", UserLive
