@@ -126,6 +126,11 @@ and CI use installed server tools. An existing cluster needs its original major 
 
 ## Background jobs
 
+Admins have full access to [Oban Web](https://hexdocs.pm/oban_web/) at `/admin/oban`
+except during impersonation. The app checks admin access on mount and reconnect.
+Dashboard writes do not lock the admin session. By default, [Oban Met](https://hexdocs.pm/oban_met/Oban.Met.Migration.html)
+creates or replaces the Postgres function `oban_count_estimate`.
+
 Jobs use Oban's standard open-source engine. Keep these rules:
 
 - **A job can run twice.** Each minute Lifeline checks jobs still executing after

@@ -46,3 +46,7 @@ when you build the assets, and the optional [Rustler example’s Elixir](example
 and [Rust](examples/rustler/native/native_example/Cargo.lock) dependencies
 keep their own licenses. When distributing a build, include any notices
 required by the versions you ship.
+
+[Oban Web](https://hex.pm/packages/oban_web) and [Oban Met](https://hex.pm/packages/oban_met)
+use Apache-2.0 (Copyright 2025 The Oban Team). Include their `LICENSE.txt` files
+and the required browser asset notices when you distribute them.

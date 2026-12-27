@@ -1,6 +1,7 @@
 defmodule GoodBonesWeb.Router do
   use GoodBonesWeb, :router
   import GoodBonesWeb.UserAuth
+  import Oban.Web.Router
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -44,6 +45,9 @@ defmodule GoodBonesWeb.Router do
     pipe_through [:browser, :admin]
 
     post "/users/:id/impersonate", UserController, :impersonate
+
+    # Oban Web creates its own live_session.
+    oban_dashboard("/oban", on_mount: [{GoodBonesWeb.UserAuth, :admin}])
 
     live_session :admin, on_mount: [{GoodBonesWeb.UserAuth, :admin}] do
       live "/users", UserLive

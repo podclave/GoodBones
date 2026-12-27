@@ -1,7 +1,8 @@
 defmodule GoodBonesWeb.PageControllerTest do
   use GoodBonesWeb.ConnCase, async: true
   import GoodBones.AccountFixtures
-  import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Phoenix.LiveViewTest
+  alias GoodBones.{Accounts, Repo}
 
   setup :register_and_log_in_user
 
@@ -13,6 +14,7 @@ defmodule GoodBonesWeb.PageControllerTest do
   ]
 
   test "the home page links only to pages that the user can open", %{conn: conn, user: user} do
+    start_oban_monitors()
     assert links(conn) == ["/", "/profile"]
     ordinary = html_response(get(conn, ~p"/"), 200)
     for text <- @walkthrough, do: refute(ordinary =~ text)
@@ -25,6 +27,7 @@ defmodule GoodBonesWeb.PageControllerTest do
              "/profile",
              "/admin/users",
              "/admin/knobs",
+             "/admin/oban",
              "/admin/sweep",
              "/admin/hot-patches"
            ]
@@ -33,9 +36,35 @@ defmodule GoodBonesWeb.PageControllerTest do
 
     acting = recycle(post(admin, ~p"/admin/users/#{user.id}/impersonate"))
     assert links(acting) == ["/", "/profile"]
+    assert get(acting, ~p"/admin/oban").status == 403
     page = html_response(get(acting, ~p"/"), 200)
     assert page =~ "Return to admin"
     for text <- @walkthrough, do: refute(page =~ text)
+  end
+
+  test "an admin can cancel a job but cannot reconnect after revocation", %{conn: conn} do
+    start_oban_monitors()
+    job = Oban.insert!(Oban.Job.new(%{}, worker: "ExampleWorker", schedule_in: 3600))
+    path = ~p"/admin/oban/jobs/#{job.id}"
+    assert redirected_to(get(build_conn(), path)) == "/login"
+    assert get(conn, path).status == 403
+
+    page = get(signed_in_conn(user(admin: true)), path)
+    {:ok, view, _} = live(page)
+    view |> element("#detail-cancel") |> render_click()
+    assert has_element?(view, "#detail-cancel[disabled]")
+    assert Repo.get!(Oban.Job, job.id).state == "cancelled"
+
+    Accounts.revoke_session(get_session(page, :user_token))
+    assert {:error, {:redirect, %{to: "/"}}} = live(page)
+  end
+
+  # Manual mode skips the two monitors that Oban Web needs.
+  defp start_oban_monitors do
+    conf = Oban.config()
+    name = Oban.Registry.via(Oban, Oban.Sonar)
+    start_supervised!({Oban.Met, conf: conf})
+    start_supervised!({Oban.Sonar, conf: %{conf | testing: :disabled}, name: name})
   end
 
   @tag sign_in_for: GoodBones.Accounts.sign_in_for()
@@ -70,6 +99,7 @@ defmodule GoodBonesWeb.PageControllerTest do
              "/profile",
              "/admin/users",
              "/admin/knobs",
+             "/admin/oban",
              "/admin/hot-patches"
            ]
   end
